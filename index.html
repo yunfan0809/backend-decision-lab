@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Decision Lab · 後端工程作品集</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:32px 5%;max-width:1100px;background:#f5f4ee;color:#172f33;font:16px/1.65 system-ui}
+header,nav,.row{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+header{border-bottom:1px solid #bcc8c4;padding-bottom:18px}
+small,header,b{font:bold 13px/1.6 ui-monospace,monospace;letter-spacing:.06em}
+a{color:inherit}
+h1{font-size:clamp(30px,5vw,52px);letter-spacing:-.04em;margin:30px 0 5px}
+p{color:#506264;margin:6px 0 20px}
+nav{justify-content:start;margin:28px 0 18px}
+button,select{font:inherit;color:inherit;border:1px solid #bac7bf;background:transparent;border-radius:8px;padding:9px 15px;cursor:pointer}
+button:hover,select:hover{border-color:#087b68}
+button[aria-pressed=true],button.primary{background:#103f3c;color:white}
+article{display:grid;grid-template-columns:1fr 1.15fr;background:white;border-radius:18px;overflow:hidden;box-shadow:0 8px 25px #14363209}
+section,aside{padding:clamp(20px,3vw,38px);min-width:0}
+aside{background:#113936;color:#f5fff8}
+aside small{color:#b9eead}
+h2{margin:8px 0 14px;font-size:24px}
+.row{padding:14px 0;border-bottom:1px solid #80979355}
+strong{font-size:36px;color:#c4f8a9;display:block;margin:8px 0 18px}
+meter,textarea{width:100%}
+textarea{background:#f4f6f4;border:0;border-radius:8px;padding:12px;font:13px/1.7 monospace;resize:vertical;margin:12px 0}
+footer{margin:22px 0;color:#526863}
+[hidden]{display:none}
+@media(max-width:700px){article{grid-template-columns:1fr}button{padding:8px;font-size:14px}}
+</style>
+<header>◩　DECISION LAB <a href="https://github.com/yunfan0809/backend-decision-lab">GitHub ↗</a></header>
+<h1>後端規則實驗室</h1>
+<p>從一筆退貨和一張班表，看系統如何處理例外。</p>
+<nav><button id="first" aria-pressed="true">01　紅利帳本</button><button id="second" aria-pressed="false">02　排班驗證</button></nav>
+<article id="ledger">
+<section><small>PHP　/　FEFO</small><h2>退貨後，點數能拿回多少？</h2>
+<p>第 5 天購物 210 元，先用 30 元優惠券，再以 1 點折 1 元。退貨沿用原到期日。</p>
+<label class="row">使用點數<select id="points"><option>40</option><option selected>100</option><option>180</option></select></label>
+<label class="row">全額退貨日<select id="day"><option value="8">第 8 天</option><option value="10" selected>第 10 天</option><option value="16">第 16 天</option><option value="30">第 30 天</option></select></label>
+<h3>點數批次</h3>
+<div>A　60 點 · 第 10 天失效</div>
+<div>B　120 點 · 第 30 天失效</div>
+<div>C　50 點 · 第 15 天生效，第 40 天失效</div>
+</section><aside aria-live="polite" id="receipt"></aside></article>
+<article hidden id="roster"><section><small>JAVASCRIPT　/　OFFLINE EVAL</small>
+<h2>這張班表能發布嗎？</h2>
+<p>兩天各需早晚班各一人，每人每天限一班，晚班不可接隔天早班。Bo 第二天早班請假。</p>
+<label>模擬輸出　<select id="mode"><option>衝突後修正</option><option>連續失敗</option><option>一次通過</option></select></label>
+<textarea id="raw" aria-label="首次模型輸出" rows="6"></textarea>
+<button class="primary" id="run">驗證並模擬重試 →</button></section>
+<aside aria-live="polite" id="report"></aside></article>
+<footer id="note"></footer>
+<script src="cases.js"></script><script src="guard.js"></script>
+<script>
+const el = id => document.getElementById(id)
+const row = (title,value) => '<div class="row"><span>'+title+'</span><b>'+value+'</b></div>'
+function render(){
+  const {receipt,after,refund,final}=cases[el('points').value+'-'+el('day').value]
+  const sum = lots => Object.values(lots).reduce((a,b)=>a+b,0)
+  el('receipt').innerHTML='<small>交易回放　/　T1</small><strong>返還 '+refund.restored+' 點</strong>'+
+    row('先扣 A，再扣 B','A −'+(receipt.debits.A||0)+'　B −'+(receipt.debits.B||0))+
+    row('實付金額',receipt.cash?'NT$ '+receipt.cash:'零元結帳')+
+    row('扣點後可用',sum(after)+' 點')+
+    row('退貨時已失效，無法返還',refund.expired+' 點')+
+    row('退貨後可用',sum(final)+' 點')+
+    '<h3>可用餘額組成</h3>'+Object.entries(final).map(([key,n])=>key+' · '+n+' 點').join('　')
+}
+const good=sample(['Aya','Bo','Kai','Aya'])
+async function run(){
+  const mode=el('mode').selectedIndex
+  const inputs=[el('raw').value,mode===0?'{':el('raw').value,mode===0?good:el('raw').value]
+  const {trace,schedule}=await review(({attempt})=>inputs[attempt-1])
+  el('report').innerHTML='<small>驗證紀錄　/　最多三次</small><strong>'+(schedule?'可採用':'轉人工審查')+'</strong>'+
+    trace.map(t=>row('0'+t.attempt,t.errors.join('、')||'符合規則')).join('')+
+    (schedule?schedule.map(r=>row('第 '+r.day+' 天 · '+r.shift,r.staff)).join(''):'<h3>未發布班表</h3>')
+}
+function preset(){
+  el('raw').value=[sample(['Aya','Kai','Bo','Bo']),'[]',good][el('mode').selectedIndex].replaceAll('},{','},\n{')
+  run()
+}
+function show(first){
+  el('first').setAttribute('aria-pressed',first)
+  el('second').setAttribute('aria-pressed',!first)
+  el('ledger').hidden=!first
+  el('roster').hidden=first
+  el('note').textContent=first?'離線展示 · 12 組結果由 PHP 帳本預先產生。':'離線展示 · 可編輯首次輸出。修正模式會依序重播破損 JSON 與合規班表，其他模式重送原文。'
+}
+el('first').onclick=()=>show(true)
+el('second').onclick=()=>show(false)
+el('points').onchange=el('day').onchange=render
+el('mode').onchange=preset
+el('run').onclick=run
+el('raw').oninput=()=>el('report').textContent='輸入已變更，請重新驗證。'
+show(true)
+render()
+preset()
+</script></html>
